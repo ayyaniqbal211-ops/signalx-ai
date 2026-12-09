@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalX AI — Independent Signals</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c31;--muted:#9aa8c3;--line:#26324b;--green:#31d49a;--red:#ff687a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef3ff;font:15px system-ui,Arial}
+header{padding:24px max(20px,calc((100% - 1100px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+h1{font-size:22px;margin:0}.sub,.muted{color:var(--muted)}main{max-width:1100px;margin:26px auto;padding:0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.big{font-size:28px;font-weight:750;margin-top:8px}.pill{border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:10px}td,th{text-align:left;padding:11px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}
+.call{color:var(--green);font-weight:800}.put{color:var(--red);font-weight:800}.warning{margin-top:18px;color:#ffd98b;font-size:13px;line-height:1.5}
+</style></head>
+<body>
+<header><div><h1>SignalX AI</h1><div class="sub">Independent signal dashboard</div></div><span class="pill" id="feed">FEED: WAITING</span></header>
+<main>
+<div class="grid">
+ <div class="card"><div class="muted">Settled signals</div><div class="big" id="settled">0</div></div>
+ <div class="card"><div class="muted">Wins / losses</div><div class="big" id="wl">0 / 0</div></div>
+ <div class="card"><div class="muted">Observed win rate</div><div class="big" id="rate">—</div></div>
+ <div class="card"><div class="muted">Open signals</div><div class="big" id="openCount">0</div></div>
+</div>
+<div class="card" style="margin-top:16px"><h3>My selected pairs</h3>
+<div class="muted">Enable only the Forex and OTC pairs you want monitored. Save changes to apply them.</div>
+<div id="pairList" class="grid" style="margin-top:12px"></div>
+<button id="savePairs" style="margin-top:14px;background:#31d49a;color:#07131a;border:0;border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer">Save selected pairs</button>
+<span id="pairMsg" class="muted" style="margin-left:10px"></span></div>
+<div class="card" style="margin-top:16px"><h3>Active signals</h3><div class="muted">Signals appear when an authenticated market feed sends sufficient tick history.</div>
+<table><thead><tr><th>Market</th><th>Pair</th><th>Direction</th><th>Expiry</th><th>Entry</th><th>Score</th><th>Status</th></tr></thead><tbody id="active"><tr><td colspan="7" class="muted">Waiting for feed…</td></tr></tbody></table></div>
+<div class="card" style="margin-top:16px"><h3>Recent results</h3><table><thead><tr><th>Market</th><th>Pair</th><th>Direction</th><th>Entry</th><th>Exit</th><th>Result</th></tr></thead><tbody id="history"><tr><td colspan="6" class="muted">No settled signals yet.</td></tr></tbody></table></div>
+<p class="warning">Risk notice: 5–30 second trading is highly volatile. The displayed score is a heuristic, not a calibrated probability or proof of an edge. OTC support requires a genuine feed for the exact OTC instrument. Never treat demo ticks as live market data.</p>
+</main>
+<script>
+async function refresh(){try{const r=await fetch('/api/status');const d=await r.json();
+document.getElementById('feed').textContent='FEED: '+d.feed_status;
+document.getElementById('settled').textContent=d.settled;
+document.getElementById('wl').textContent=d.wins+' / '+d.losses;
+document.getElementById('rate').textContent=d.observed_win_rate===null?'—':d.observed_win_rate+'%';
+document.getElementById('openCount').textContent=d.open.length;
+document.getElementById('active').innerHTML=d.open.length?d.open.map(s=>`<tr><td>${s.market}</td><td>${s.symbol}</td><td class="${s.direction.toLowerCase()}">${s.direction}</td><td>${s.expiry_seconds}s</td><td>${s.entry}</td><td>${s.confidence}</td><td>${s.status}</td></tr>`).join(''):'<tr><td colspan="7" class="muted">No active signals.</td></tr>';
+document.getElementById('history').innerHTML=d.history.length?d.history.map(s=>`<tr><td>${s.market}</td><td>${s.symbol}</td><td>${s.direction}</td><td>${s.entry}</td><td>${s.exit}</td><td class="${s.status==='WIN'?'call':'put'}">${s.status}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">No settled signals yet.</td></tr>';
+}catch(e){document.getElementById('feed').textContent='FEED: OFFLINE'}}
+async function loadPairs(){
+ const r=await fetch('/api/pairs');const d=await r.json();
+ document.getElementById('pairList').innerHTML=d.pairs.map((p,i)=>`<label class="card" style="padding:12px;display:flex;gap:9px;align-items:center"><input type="checkbox" data-i="${i}" ${p.enabled?'checked':''}><span>${p.symbol} <small class="muted">${p.market}</small></span></label>`).join('');
+}
+document.getElementById('savePairs').addEventListener('click',async()=>{
+ const r=await fetch('/api/pairs');const d=await r.json();
+ const chosen=[...document.querySelectorAll('#pairList input:checked')].map(x=>d.pairs[Number(x.dataset.i)]);
+ const save=await fetch('/api/pairs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:chosen})});
+ document.getElementById('pairMsg').textContent=save.ok?'Saved. Only selected pairs will be monitored.':'Could not save selections.';
+});
+loadPairs();refresh();setInterval(refresh,1500);
+</script></body></html>
